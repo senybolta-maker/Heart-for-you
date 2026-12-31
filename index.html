@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Для тебя</title>
+<style>
+  html, body {
+    margin: 0; padding: 0;
+    background: #16000d;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    height: 100%;
+  }
+  #wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    height: 100vh;
+  }
+  #title {
+    margin-top: 4vh;
+    font-size: 24px;
+    letter-spacing: 1px;
+    text-shadow: 0 0 12px #ff2d6f;
+  }
+  canvas {
+    margin-top: 2vh;
+    width: 92vw;
+    max-width: 520px;
+    height: auto;
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="title">ДЛЯ ТЕБЯ:</div>
+  <canvas id="heart"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById('heart');
+const ctx = canvas.getContext('2d');
+
+const W = 520;
+const H = 520;
+canvas.width = W;
+canvas.height = H;
+
+const PHRASE = "я тебя люблю ";
+const particles = [];
+
+function rand(a, b) { return a + Math.random() * (b - a); }
+
+/* ── частицы-сердечки ─────────────────────────────── */
+class Particle {
+  constructor() { this.reset(); }
+  reset() {
+    this.x = rand(0, W);
+    this.y = rand(H * 0.55, H);
+    this.vy = rand(-0.6, -0.2);
+    this.vx = rand(-0.1, 0.1);
+    this.size = rand(8, 20);
+    this.alpha = rand(0.25, 0.85);
+    this.age = 0;
+    this.life = rand(220, 420);
+  }
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.age++;
+    if (this.age > this.life) this.reset();
+  }
+  draw() {
+    const a = this.alpha * (1 - this.age / this.life);
+    if (a <= 0.02) return;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = "#ff3366";
+    ctx.font = `${this.size}px serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("♥", this.x, this.y);
+    ctx.restore();
+  }
+}
+
+for (let i = 0; i < 45; i++) {
+  const p = new Particle();
+  p.age = rand(0, p.life);
+  particles.push(p);
+}
+
+/* ── форма сердца ─────────────────────────────────── */
+function heartPoint(u, scale) {
+  const x = 16 * Math.pow(Math.sin(u), 3);
+  const y = -(13 * Math.cos(u) - 5 * Math.cos(2*u) - 2 * Math.cos(3*u) - Math.cos(4*u));
+  return { x: x * scale, y: y * scale };
+}
+
+/* ── путь сердца для clip() ───────────────────────── */
+function heartPath(ctx, cx, cy, scale) {
+  ctx.beginPath();
+  for (let u = 0; u <= Math.PI * 2 + 0.01; u += 0.02) {
+    const p = heartPoint(u, scale);
+    if (u === 0) ctx.moveTo(cx + p.x, cy + p.y);
+    else ctx.lineTo(cx + p.x, cy + p.y);
+  }
+  ctx.closePath();
+}
+
+/* ── проверка "внутри сердца" (неявное уравнение) ─── */
+function insideHeart(nx, ny) {
+  const x = nx;
+  const y = -ny;
+  const a = x*x + y*y - 1;
+  return a*a*a - x*x*y*y*y <= 0;
+}
+
+let t = 0;
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // фон-свечение
+  const grd = ctx.createRadialGradient(W/2, H/2, 20, W/2, H/2, W/0.7);
+  grd.addColorStop(0, "rgba(255,40,90,0.20)");
+  grd.addColorStop(1, "rgba(22,0,13,0)");
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W / 2;
+  const cy = H / 2 + 10;
+  const scale = 11.5;
+  const pulse = 1 + Math.sin(t * 2.2) * 0.035;
+
+  /* ── 1. ЗАПОЛНЕНИЕ ВНУТРИ СЕРДЦА (с жёсткой обрезкой) ── */
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(pulse, pulse);
+
+  // жёсткая маска по форме сердца
+  heartPath(ctx, 0, 0, scale);
+  ctx.clip();
+
+  ctx.font = "9px monospace";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+
+  const stepX = 36;
+  const stepY = 11;
+  const maxY = 18 * scale;
+
+  for (let py = -maxY; py <= maxY; py += stepY) {
+    const rowShift = (Math.floor(py / stepY) % 2) * (stepX / 2);
+
+    for (let px = -18 * scale; px <= 18 * scale; px += stepX) {
+      const nx = px / (16 * scale);
+      const ny = py / (16 * scale);
+      if (!insideHeart(nx, ny)) continue;
+
+      const light = 0.5 + 0.5 * Math.sin(px * 0.03 + py * 0.02 + t * 1.5);
+      ctx.fillStyle = `rgba(255, ${45 + light*90}, ${85 + light*70}, ${0.45 + light*0.45})`;
+      ctx.fillText(PHRASE, px + rowShift, py);
+    }
+  }
+  ctx.restore();
+
+  /* ── 2. Контур сердца ─────────────────────────────── */
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(pulse, pulse);
+  ctx.font = "10px monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  for (let u = 0; u < Math.PI * 2; u += 0.035) {
+    const p = heartPoint(u, scale);
+    const light = 0.5 + 0.5 * Math.sin(u * 3 + t * 1.5);
+    ctx.fillStyle = `rgba(255, ${70 + light*90}, ${110 + light*80}, ${0.65 + light*0.35})`;
+    ctx.fillText("♥", p.x, p.y);
+  }
+  ctx.restore();
+
+  /* ── 3. Частицы ──────────────────────────────────── */
+  for (const p of particles) {
+    p.update();
+    p.draw();
+  }
+
+  t += 0.02;
+  requestAnimationFrame(draw);
+}
+
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
